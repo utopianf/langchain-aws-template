@@ -1,12 +1,13 @@
-from typing import Tuple
+from typing import Dict, Tuple
 from uuid import uuid4
 
 from langchain import ConversationChain
+from langchain.callbacks import get_openai_callback
 from langchain.memory import ConversationBufferMemory, DynamoDBChatMessageHistory
 from langchain.prompts import (
-    ChatPromptTemplate, 
-    MessagesPlaceholder, 
-    SystemMessagePromptTemplate, 
+    ChatPromptTemplate,
+    MessagesPlaceholder,
+    SystemMessagePromptTemplate,
     HumanMessagePromptTemplate
 )
 from langchain.chat_models import ChatOpenAI
@@ -14,7 +15,8 @@ from langchain.schema import messages_to_dict
 
 import config
 
-def run(api_key: str, session_id: str, prompt: str) -> Tuple[str, str]:
+
+def run(api_key: str, session_id: str, prompt: str) -> Tuple[str, str, Dict]:
     """This is the main function that executes the prediction chain.
     Updating this code will change the predictions of the service.
     Current implementation creates a new session id for each run, client
@@ -27,12 +29,12 @@ def run(api_key: str, session_id: str, prompt: str) -> Tuple[str, str]:
         prompt: prompt question entered by the user
 
     Returns:
-        The prediction from LLM
+        A tuple of (response text, session_id, token_usage dict)
     """
-    
+
     if not session_id:
         session_id = str(uuid4())
-    
+
     chat_memory = DynamoDBChatMessageHistory(
         table_name=config.config.DYNAMODB_TABLE_NAME,
         session_id=session_id
@@ -41,8 +43,8 @@ def run(api_key: str, session_id: str, prompt: str) -> Tuple[str, str]:
 
     # Maintains immutable sessions
     # If previous session was present, create
-    # a new session and copy messages, and 
-    # generate a new session_id 
+    # a new session and copy messages, and
+    # generate a new session_id
     if messages:
         session_id = str(uuid4())
         chat_memory = DynamoDBChatMessageHistory(
@@ -58,23 +60,29 @@ def run(api_key: str, session_id: str, prompt: str) -> Tuple[str, str]:
             )
         except Exception as e:
             print(e)
-    
+
     memory = ConversationBufferMemory(chat_memory=chat_memory, return_messages=True)
-    
+
     prompt_template = ChatPromptTemplate.from_messages([
         SystemMessagePromptTemplate.from_template("The following is a friendly conversation between a human and an AI. The AI is talkative and provides lots of specific details from its context. If the AI does not know the answer to a question, it truthfully says it does not know."),
         MessagesPlaceholder(variable_name="history"),
         HumanMessagePromptTemplate.from_template("{input}")
     ])
-    
+
     llm = ChatOpenAI(temperature=0, openai_api_key=api_key)
     conversation = ConversationChain(
-        llm=llm, 
+        llm=llm,
         prompt=prompt_template,
-        verbose=True, 
+        verbose=True,
         memory=memory
     )
-    response = conversation.predict(input=prompt)
-    
-    return response, session_id
 
+    with get_openai_callback() as cb:
+        response = conversation.predict(input=prompt)
+        token_usage = {
+            "prompt_tokens": cb.prompt_tokens,
+            "completion_tokens": cb.completion_tokens,
+            "total_tokens": cb.total_tokens,
+        }
+
+    return response, session_id, token_usage

@@ -7,7 +7,7 @@ import boto3
 class Config:
     # openai key is expected to be saved in SecretsManager under openai-api-key name
     API_KEYS_SECRET_NAME = "api-keys"
-    
+
     # Needed for reading secrets from SecretManager
     # See https://docs.aws.amazon.com/systems-manager/latest/userguide/ps-integration-lambda-extensions.html#ps-integration-lambda-extensions-add
     # for extension arn in other regions
@@ -15,6 +15,12 @@ class Config:
 
     # Dynamo db table that stores the conversation history
     DYNAMODB_TABLE_NAME = "conversation-history-store"
+
+    # DynamoDB table that stores aggregated LLM token usage metrics
+    TOKEN_USAGE_TABLE_NAME = "llm_token_usage"
+
+    # Partition key value used for the single aggregate record in the token usage table
+    TOKEN_USAGE_STATS_KEY = "global"
 
 
 config = Config()

@@ -1,7 +1,7 @@
 from aws_cdk import (
-    App, Duration, Stack, 
-    aws_apigateway as apigateway, 
-    aws_lambda as lambda_, 
+    App, Duration, Stack,
+    aws_apigateway as apigateway,
+    aws_lambda as lambda_,
     aws_secretsmanager as secretsmanager,
     aws_dynamodb as dynamodb
 )
@@ -12,8 +12,14 @@ class LangChainApp(Stack):
     def __init__(self, app: App, id: str) -> None:
         super().__init__(app, id)
 
-        table = dynamodb.Table(self, "table", table_name=config.config.DYNAMODB_TABLE_NAME, 
+        table = dynamodb.Table(self, "table", table_name=config.config.DYNAMODB_TABLE_NAME,
             partition_key=dynamodb.Attribute(name="SessionId", type=dynamodb.AttributeType.STRING)
+        )
+
+        token_usage_table = dynamodb.Table(
+            self, "token-usage-table",
+            table_name=config.config.TOKEN_USAGE_TABLE_NAME,
+            partition_key=dynamodb.Attribute(name="stats_key", type=dynamodb.AttributeType.STRING)
         )
 
         handler = lambda_.Function(self, "LangChainHandler",
@@ -31,19 +37,18 @@ class LangChainApp(Stack):
         )
 
         table.grant_read_write_data(handler)
+        token_usage_table.grant_read_write_data(handler)
 
         secret = secretsmanager.Secret.from_secret_name_v2(self, 'secret', config.config.API_KEYS_SECRET_NAME)
         secret.grant_read(handler)
         secret.grant_write(handler)
-
-        
 
         api = apigateway.RestApi(self, "langchain-api",
             rest_api_name="LangChain Service Api",
             description="Showcases langchain use of llm models"
         )
 
-        request_model = api.add_model("RequestModel", content_type="application/json", 
+        request_model = api.add_model("RequestModel", content_type="application/json",
             model_name="RequestModel",
             description="Schema for request payload",
             schema={
@@ -63,8 +68,8 @@ class LangChainApp(Stack):
         post_integration = apigateway.LambdaIntegration(handler)
 
         api.root.add_method(
-            "POST", 
-            post_integration, 
+            "POST",
+            post_integration,
             authorization_type=apigateway.AuthorizationType.IAM,
             request_models={
                 "application/json": request_model
@@ -75,6 +80,15 @@ class LangChainApp(Stack):
                 "validate_request_parameters": False
             }
         )
+
+        usage_resource = api.root.add_resource("usage")
+        get_integration = apigateway.LambdaIntegration(handler)
+        usage_resource.add_method(
+            "GET",
+            get_integration,
+            authorization_type=apigateway.AuthorizationType.IAM,
+        )
+
 
 app = App()
 LangChainApp(app, "LangChainApp")

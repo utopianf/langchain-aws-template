@@ -8,6 +8,8 @@ from boto3 import Session
 from botocore.auth import SigV4Auth
 from botocore.awsrequest import AWSRequest
 
+BASE_URL = "<your-api-endpoint>"
+
 
 def signing_headers(method, url_string, body):
     region = re.search("execute-api.(.*).amazonaws.com", url_string).group(1)
@@ -32,7 +34,16 @@ def call(prompt: str, session_id: str):
         "session_id": session_id
     })
     method = "post"
-    url = "<your-api-endpoint>"
+    url = BASE_URL
     r = requests.post(url, headers=signing_headers(method, url, body), data=body)
+    response = json.loads(r.text)
+    return response
+
+
+def get_usage():
+    """Fetch aggregated token usage metrics from the /usage endpoint."""
+    method = "get"
+    url = f"{BASE_URL}/usage"
+    r = requests.get(url, headers=signing_headers(method, url, ""))
     response = json.loads(r.text)
     return response

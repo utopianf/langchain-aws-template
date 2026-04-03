@@ -20,7 +20,7 @@ else:
 
 if 'session_id' not in st.session_state:
     st.session_state['session_id'] = ""
-    
+
 if "chats" not in st.session_state:
     st.session_state.chats = [
         {
@@ -54,30 +54,24 @@ st.markdown("""
         </style>
         """, unsafe_allow_html=True)
 
+
 def write_logo():
     col1, col2, col3 = st.columns([5, 1, 5])
     with col2:
-        st.image(AI_ICON, use_column_width='always') 
+        st.image(AI_ICON, use_column_width='always')
+
 
 def write_top_bar():
-    col1, col2, col3 = st.columns([1,10,2])
+    col1, col2 = st.columns([1, 10])
     with col1:
         st.image(AI_ICON, use_column_width='always')
     with col2:
         st.subheader("Chat with AI")
-    with col3:
-        clear = st.button("Clear Chat")
-    return clear
-
-clear = write_top_bar()
-
-if clear:
-    st.session_state.questions = []
-    st.session_state.answers = []
-    st.session_state.input = ""
-    
 
 
+write_top_bar()
+
+chat_tab, usage_tab = st.tabs(["Chat", "Usage Statistics"])
 
 
 def handle_input():
@@ -94,33 +88,71 @@ def handle_input():
     })
     st.session_state.input = ""
 
+
 def write_user_message(md):
-    col1, col2 = st.columns([1,12])
-    
+    col1, col2 = st.columns([1, 12])
+
     with col1:
         st.image(USER_ICON, use_column_width='always')
     with col2:
         st.warning(md['question'])
 
+
 def render_answer(answer):
-    col1, col2 = st.columns([1,12])
+    col1, col2 = st.columns([1, 12])
     with col1:
         st.image(AI_ICON, use_column_width='always')
     with col2:
         st.info(answer)
-    
-#Each answer will have context of the question asked in order to associate the provided feedback with the respective question
+
+
+# Each answer will have context of the question asked in order to associate the provided feedback with the respective question
 def write_chat_message(md, q):
     st.session_state['session_id'] = md['answer']['session_id']
     chat = st.container()
     with chat:
         render_answer(md['answer']["response"])
-    
-        
-with st.container():
-  for (q, a) in zip(st.session_state.questions, st.session_state.answers):
-    write_user_message(q)
-    write_chat_message(a, q)
 
-st.markdown('---')
-input = st.text_input("You are talking to an AI, ask any question.", key="input", on_change=handle_input)
+
+with chat_tab:
+    clear = st.button("Clear Chat")
+
+    if clear:
+        st.session_state.questions = []
+        st.session_state.answers = []
+        st.session_state.input = ""
+
+    with st.container():
+        for (q, a) in zip(st.session_state.questions, st.session_state.answers):
+            write_user_message(q)
+            write_chat_message(a, q)
+
+    st.markdown('---')
+    st.text_input("You are talking to an AI, ask any question.", key="input", on_change=handle_input)
+
+
+with usage_tab:
+    st.subheader("Usage Statistics")
+    with st.spinner("Loading usage statistics..."):
+        try:
+            usage = api.get_usage()
+            request_count = usage.get('request_count', 0)
+
+            if not request_count:
+                st.info("No usage data available yet. Start a conversation to see statistics.")
+            else:
+                col1, col2 = st.columns(2)
+                with col1:
+                    st.metric("Total Requests", request_count)
+                    st.metric("Prompt Tokens", usage.get('prompt_tokens', 0))
+                with col2:
+                    st.metric("Completion Tokens", usage.get('completion_tokens', 0))
+                    st.metric("Total Tokens", usage.get('total_tokens', 0))
+
+                last_updated = usage.get('last_updated_at')
+                if last_updated:
+                    st.caption(f"Last updated: {last_updated}")
+
+        except Exception as e:
+            print(f"Error fetching usage statistics: {e}")
+            st.error("Failed to load usage statistics. Please try again later.")
